@@ -1,0 +1,21 @@
+:root{
+  --bg:#071025; --panel:#0f1724; --mut:#9fb3d9;
+}
+*{box-sizing:border-box}
+body { margin:0; font-family:Inter, Arial, sans-serif; background:var(--bg); color:#e6eef8; }
+.app-root { display:flex; height:100vh; gap:14px; padding:14px; }
+.viewer { flex:1; border-radius:10px; background: linear-gradient(180deg,#081026,#0b1230); position:relative; overflow:hidden; }
+.panel { width:360px; background: rgba(255,255,255,0.03); border-radius:10px; padding:12px; overflow:auto; }
+h1{ margin:0 0 8px 0; font-size:18px; color:#bfe1ff }
+label{ font-size:13px; display:block; margin-top:8px; color:#cfe6ff }
+.row{ display:flex; gap:8px; align-items:center; margin-top:8px }
+button{ background:#1f3a68; color:#fff; border:none; padding:8px 10px; border-radius:6px; cursor:pointer }
+button.secondary{ background:#2b446e }
+.small{ font-size:12px; color:#a9c7e6 }
+.stat{ font-family:monospace; font-size:13px; margin-top:6px; color:#dbeeff }
+input[type="range"]{ width:100% }
+input[type="number"]{ padding:6px; border-radius:6px; background:#071026; color:#e6eef8; border:1px solid #21324a }
+footer{ margin-top:10px; font-size:12px; color:var(--mut) }
+.file-input{ margin-top:6px }
+.controls-block{ margin-top:10px }
+.smallbtn{ padding:6px 8px; font-size:13px }

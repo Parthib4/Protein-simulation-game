@@ -1,0 +1,542 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>DockIt Pro: Leaderboard Edition</title>
+    <style>
+        /* SCI-FI DARK UI */
+        body { margin: 0; background-color: #020202; color: #ede8e8; font-family: 'Segoe UI', monospace; overflow: hidden; user-select: none; }
+        
+        #game-ui { position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; }
+        
+        /* HUD SCORES */
+        .top-bar { 
+            position: absolute; top: 20px; left: 50%; transform: translateX(-50%); 
+            display: flex; gap: 30px; 
+            background: rgba(10,10,14,0.95); 
+            padding: 10px 40px; 
+            border-radius: 4px; 
+            border-bottom: 2px solid #00aaff;
+            box-shadow: 0 0 20px rgba(0, 170, 255, 0.2);
+            pointer-events: auto; 
+            z-index: 10; 
+        }
+        .score-box { text-align: center; min-width: 100px; }
+        .score-label { font-size: 9px; color: #666; text-transform: uppercase; letter-spacing: 2px; }
+        .score-val { font-size: 22px; font-weight: 800; color: #fff; text-shadow: 0 0 10px rgba(255,255,255,0.2); }
+        .rate-good { color: #00ff88; text-shadow: 0 0 15px rgba(0,255,136,0.5); }
+        .rate-bad { color: #ff3333; text-shadow: 0 0 15px rgba(255,51,51,0.5); }
+
+        /* SIDEBAR CONTROLS */
+        .sidebar { position: absolute; right: 20px; top: 50%; transform: translateY(-50%); width: 270px; pointer-events: auto; display: flex; flex-direction: column; gap: 8px; max-height: 90vh; overflow-y: auto; }
+        
+        .panel { background: rgba(20,20,20,0.95); padding: 15px; border-left: 2px solid #444; margin-bottom: 5px; }
+        h3 { margin: 0 0 8px 0; color: #00aaff; font-size: 11px; text-transform: uppercase; letter-spacing: 1px; border-bottom: 1px solid #333; padding-bottom: 5px; }
+        
+        button { 
+            width: 100%; padding: 10px; background: #222; color: #ccc; 
+            border: 1px solid #333; cursor: pointer; font-family: monospace; font-size: 11px; 
+            transition: all 0.2s; text-transform: uppercase; margin-bottom: 4px;
+        }
+        button:hover { background: #333; color: #fff; border-color: #555; }
+        button.active { background: #00aaff; color: #000; border-color: #00aaff; font-weight: bold; }
+        
+        select { width: 100%; padding: 8px; background: #111; color: #fff; border: 1px solid #444; margin-bottom: 10px; font-family: monospace; }
+        
+        input[type="file"] { font-size: 10px; color: #888; margin-bottom: 10px; width: 100%; }
+        input[type="file"]::file-selector-button { background: #333; color: #fff; border: none; padding: 5px; cursor: pointer; font-family: monospace; }
+
+        /* ACTION BUTTONS */
+        #btn-autodock { background: #5a2e8c; color: #fff; border: none; }
+        #btn-autodock.running { background: #ff3333; animation: pulse 0.5s infinite alternate; }
+        #btn-shake { background: #b35900; color: #fff; font-weight: bold; border: none; height: 40px; margin-bottom: 10px; }
+        
+        /* LEADERBOARD BUTTONS */
+        .btn-gold { background: linear-gradient(135deg, #d4af37, #AA8822); color: #000; font-weight: bold; border: none; }
+        .btn-save { background: #2e8b57; color: white; border-color: #1e5b37; }
+
+        @keyframes pulse { from { opacity: 0.8; } to { opacity: 1; } }
+
+        .graph-wrap { width: 100%; height: 60px; background: #000; border: 1px solid #333; position: relative; }
+        canvas { display: block; width: 100%; height: 100%; }
+
+        .tutorial { position: absolute; bottom: 20px; left: 20px; color: #444; font-size: 12px; font-family: monospace; pointer-events: none; }
+        .tag { color: #00aaff; background: rgba(0, 170, 255, 0.1); padding: 2px 4px; border-radius: 3px; }
+
+        #loader { 
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%; 
+            background: #000; color: #00aaff; display: flex; 
+            align-items: center; justify-content: center; font-family: monospace; 
+            z-index: 1000; transition: opacity 0.5s; pointer-events: none;
+        }
+
+        /* MODAL STYLES */
+        .modal {
+            display: none; position: fixed; z-index: 100; left: 0; top: 0; width: 100%; height: 100%;
+            background-color: rgba(0,0,0,0.8); backdrop-filter: blur(5px); align-items: center; justify-content: center;
+        }
+        .modal-content {
+            background-color: #111; border: 1px solid #00aaff; border-radius: 8px;
+            width: 400px; padding: 20px; box-shadow: 0 0 30px rgba(0, 170, 255, 0.3);
+            pointer-events: auto;
+        }
+        .modal-header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #333; padding-bottom: 10px; margin-bottom: 15px; }
+        .close-btn { color: #aaa; font-size: 28px; font-weight: bold; cursor: pointer; }
+        .close-btn:hover { color: #fff; }
+        
+        table { width: 100%; border-collapse: collapse; font-size: 12px; }
+        th { text-align: left; color: #00aaff; border-bottom: 1px solid #333; padding: 5px; }
+        td { padding: 8px 5px; border-bottom: 1px solid #222; color: #ccc; }
+        tr:first-child td { color: #d4af37; font-weight: bold; } /* Gold color for #1 */
+    </style>
+    <script type="importmap">
+    {
+        "imports": {
+            "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+            "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+        }
+    }
+    </script>
+</head>
+<body>
+
+    <div id="loader">INITIALIZING SIMULATION...</div>
+    <div id="container" style="width:100%; height:100vh;"></div>
+
+    <div id="lb-modal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2 style="margin:0; font-size:18px; color:#fff">TOP SCORES</h2>
+                <span class="close-btn" id="close-lb">&times;</span>
+            </div>
+            <table id="lb-table">
+                <thead>
+                    <tr>
+                        <th>LEVEL</th>
+                        <th>DATE</th>
+                        <th style="text-align:right">SCORE</th>
+                    </tr>
+                </thead>
+                <tbody id="lb-body">
+                    </tbody>
+            </table>
+            <button id="btn-clear-lb" style="margin-top:15px; background:#331111; border:1px solid #551111; color:#aa5555">Clear History</button>
+        </div>
+    </div>
+
+    <div id="game-ui">
+        <div class="top-bar">
+            <div class="score-box">
+                <div class="score-label">Stability</div>
+                <div class="score-val" id="score-rating">--</div>
+            </div>
+            <div class="score-box">
+                <div class="score-label">Binding Energy</div>
+                <div class="score-val" id="score-current">0</div>
+            </div>
+            <div class="score-box">
+                <div class="score-label">Best</div>
+                <div class="score-val rate-good" id="score-best">0</div>
+            </div>
+        </div>
+
+        <div class="sidebar">
+            <button id="btn-shake">HOLD TO SHAKE</button>
+            
+            <div class="panel">
+                <h3>Lab Data</h3>
+                <button id="btn-show-lb" class="btn-gold">🏆 View Leaderboard</button>
+                <button id="btn-submit-score" class="btn-save">💾 Submit High Score</button>
+            </div>
+
+            <div class="panel">
+                <h3>Custom Laboratory</h3>
+                <label style="font-size:10px; color:#666;">LOAD PROTEIN (.PDB)</label>
+                <input type="file" id="file-protein" accept=".pdb">
+                <label style="font-size:10px; color:#666;">LOAD LIGAND (.PDB)</label>
+                <input type="file" id="file-ligand" accept=".pdb">
+            </div>
+
+            <div class="panel">
+                <h3>Standard Levels</h3>
+                <select id="level-select">
+                    <option value="0">Level 1: The Tunnel</option>
+                    <option value="1">Level 2: The Sandwich</option>
+                    <option value="2">Level 3: The Virus</option>
+                    <option value="3">Level 4: DNA Helix</option>
+                    <option value="4">Level 5: The Cloud</option>
+                </select>
+                <button id="btn-reset">Reset Position</button>
+            </div>
+
+            <div class="panel">
+                <h3>Solver</h3>
+                <button id="btn-autodock">Auto-Dock (AI)</button>
+                <div style="font-size:10px; color:#666; text-align:center; margin-top:5px;" id="dock-status">IDLE</div>
+            </div>
+
+            <div class="panel">
+                <h3>Analysis</h3>
+                <div class="graph-wrap"><canvas id="perf-graph"></canvas></div>
+            </div>
+            
+            <div class="panel">
+                <h3>Vis Mode</h3>
+                <button class="active" id="btn-mode-atoms">Atoms</button>
+                <button id="btn-mode-backbone">Backbone</button>
+            </div>
+        </div>
+
+        <div class="tutorial">
+            <span class="tag">W</span> Translate <span class="tag">E</span> Rotate &nbsp;|&nbsp; 
+            <span class="tag">LMB</span> Orbit <span class="tag">RMB</span> Pan
+        </div>
+    </div>
+
+    <script type="module">
+        import * as THREE from 'three';
+        import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+        import { TransformControls } from 'three/addons/controls/TransformControls.js';
+
+        // --- CONFIG ---
+        const ATOM_SCALE = 0.55; 
+        const COLORS = { 'C':0x333333, 'O':0xFF2222, 'N':0x2222FF, 'S':0xDDDD00, 'P':0xFFA500, 'H':0xFFFFFF, 'LIG':0x00FF88 };
+        const STORAGE_KEY = 'dockit_scores_v1';
+
+        const STATE = {
+            score: 0, best: -99999, history: [],
+            mode: 'atoms', docking: false, shaking: false,
+            isCustom: false,
+            levelName: 'Level 1: The Tunnel'
+        };
+
+        // --- SCENE ---
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x050508);
+        scene.fog = new THREE.FogExp2(0x050508, 0.012);
+
+        const camera = new THREE.PerspectiveCamera(45, window.innerWidth/window.innerHeight, 1, 1000);
+        camera.position.set(0, 30, 70);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.shadowMap.enabled = true;
+        document.getElementById('container').appendChild(renderer.domElement);
+
+        const hemiLight = new THREE.HemisphereLight(0xffffff, 0x222222, 0.4);
+        scene.add(hemiLight);
+        const dirLight = new THREE.DirectionalLight(0xffffff, 1.5);
+        dirLight.position.set(50, 80, 50);
+        dirLight.castShadow = true;
+        scene.add(dirLight);
+
+        const orbit = new OrbitControls(camera, renderer.domElement);
+        orbit.enableDamping = true;
+        const tControl = new TransformControls(camera, renderer.domElement);
+        tControl.addEventListener('dragging-changed', e => orbit.enabled = !e.value);
+        scene.add(tControl);
+
+        const proteinGroup = new THREE.Group();
+        const ligandGroup = new THREE.Group();
+        scene.add(proteinGroup);
+        scene.add(ligandGroup);
+
+        let proteinAtoms = [], ligandAtoms = [], startPos = new THREE.Vector3(20, 0, 0);
+
+        // --- DATA UTILS ---
+        function parsePDB(text) {
+            const atoms = [];
+            text.split('\n').forEach(line => {
+                if (line.startsWith('ATOM') || line.startsWith('HETATM')) {
+                    const x = parseFloat(line.substring(30, 38));
+                    const y = parseFloat(line.substring(38, 46));
+                    const z = parseFloat(line.substring(46, 54));
+                    let el = line.substring(76, 78).trim() || line.substring(12, 14).replace(/[0-9]/g, '').trim();
+                    if(!isNaN(x)) atoms.push({ x, y, z, element: el.toUpperCase() });
+                }
+            });
+            return atoms;
+        }
+
+        function centerAtoms(atoms) {
+            if(!atoms.length) return;
+            let cx=0, cy=0, cz=0;
+            atoms.forEach(a => { cx+=a.x; cy+=a.y; cz+=a.z; });
+            cx/=atoms.length; cy/=atoms.length; cz/=atoms.length;
+            atoms.forEach(a => { a.x-=cx; a.y-=cy; a.z-=cz; });
+        }
+
+        // --- LEADERBOARD LOGIC ---
+        function getScores() {
+            const raw = localStorage.getItem(STORAGE_KEY);
+            return raw ? JSON.parse(raw) : [];
+        }
+
+        function saveScore() {
+            const scores = getScores();
+            const newEntry = {
+                level: STATE.isCustom ? "Custom Lab" : STATE.levelName,
+                score: parseFloat(STATE.score.toFixed(0)),
+                date: new Date().toLocaleDateString(undefined, {month:'short', day:'numeric'})
+            };
+            scores.push(newEntry);
+            // Sort Descending
+            scores.sort((a,b) => b.score - a.score);
+            // Keep top 20
+            if(scores.length > 20) scores.pop();
+            
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(scores));
+            alert(`Score Saved! Position: ${scores.indexOf(newEntry) + 1}`);
+            renderLeaderboard();
+        }
+
+        function renderLeaderboard() {
+            const tbody = document.getElementById('lb-body');
+            tbody.innerHTML = '';
+            const scores = getScores();
+            
+            if(scores.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="3" style="text-align:center; color:#555">No records found.</td></tr>';
+                return;
+            }
+
+            scores.forEach(s => {
+                const tr = document.createElement('tr');
+                tr.innerHTML = `
+                    <td>${s.level}</td>
+                    <td style="color:#666">${s.date}</td>
+                    <td style="text-align:right; font-family:monospace; font-size:14px;">${s.score}</td>
+                `;
+                tbody.appendChild(tr);
+            });
+        }
+
+        function clearLeaderboard() {
+            if(confirm("Are you sure you want to delete all saved scores?")) {
+                localStorage.removeItem(STORAGE_KEY);
+                renderLeaderboard();
+            }
+        }
+
+        // --- LEVEL GENERATORS ---
+        function rnd(min, max) { return Math.random() * (max - min) + min; }
+        function addAtom(arr, x, y, z, el) { arr.push({x, y, z, element: el}); }
+
+        const GENERATORS = [
+            () => { // Tunnel
+                const p=[], l=[];
+                for(let y=-20; y<20; y+=0.9) for(let a=0; a<Math.PI*2; a+=0.35) {
+                    const r = 6 + rnd(-0.2, 0.2);
+                    addAtom(p, Math.cos(a)*r, y, Math.sin(a)*r, 'C');
+                    addAtom(p, Math.cos(a)*(r+1), y, Math.sin(a)*(r+1), 'O');
+                }
+                for(let i=0; i<15; i++) addAtom(l, Math.sin(i*0.5)*1.5, (i-7.5)*0.8, Math.cos(i*0.5)*1.5, 'LIG');
+                return { p, l, start: new THREE.Vector3(25, 0, 0) };
+            },
+            () => { // Sandwich
+                const p=[], l=[];
+                for(let x=-8; x<8; x+=1.2) for(let z=-8; z<8; z+=1.2) {
+                    addAtom(p, x, 5, z, 'N'); addAtom(p, x, 6, z, 'C');
+                    addAtom(p, x, -5, z, 'N'); addAtom(p, x, -6, z, 'C');
+                }
+                for(let i=0; i<6; i++) {
+                    const ang = (i/6)*Math.PI*2;
+                    addAtom(l, Math.cos(ang)*3, 0, Math.sin(ang)*3, 'LIG');
+                    addAtom(l, 0, 0, 0, 'LIG');
+                }
+                return { p, l, start: new THREE.Vector3(0, 0, 20) };
+            },
+            () => { // Virus
+                const p=[], l=[];
+                for(let i=0; i<800; i++) {
+                    const y = 1 - (i / 799) * 2;
+                    const r = Math.sqrt(1 - y * y);
+                    const theta = i * 2.39996;
+                    if(y > 0.7) continue; 
+                    addAtom(p, Math.cos(theta)*r*12, y*12, Math.sin(theta)*r*12, 'S');
+                }
+                for(let x=-1; x<=1; x++) for(let y=-1; y<=1; y++) for(let z=-1; z<=1; z++)
+                    addAtom(l, x*1.5, y*1.5, z*1.5, 'LIG');
+                return { p, l, start: new THREE.Vector3(0, 25, 0) };
+            },
+            () => { // DNA
+                const p=[], l=[];
+                for(let i=0; i<60; i++) {
+                    const y = (i-30)*0.7, ang = i*0.4;
+                    addAtom(p, Math.cos(ang)*4, y, Math.sin(ang)*4, 'P');
+                    addAtom(p, Math.cos(ang+Math.PI)*4, y, Math.sin(ang+Math.PI)*4, 'P');
+                    if(i%2===0) { addAtom(p, Math.cos(ang)*2, y, Math.sin(ang)*2, 'N'); addAtom(p, Math.cos(ang+Math.PI)*2, y, Math.sin(ang+Math.PI)*2, 'O'); }
+                }
+                for(let i=0; i<10; i++) addAtom(l, 0, (i-5), 0, 'LIG');
+                return { p, l, start: new THREE.Vector3(15, 0, 0) };
+            },
+            () => { // Cloud
+                const p=[], l=[];
+                for(let i=0; i<1000; i++) {
+                    const v = new THREE.Vector3(rnd(-1,1), rnd(-1,1), rnd(-1,1)).normalize().multiplyScalar(rnd(5,15));
+                    addAtom(p, v.x, v.y, v.z, 'C');
+                }
+                for(let i=0; i<20; i++) addAtom(l, rnd(-2,2), rnd(-2,2), rnd(-2,2), 'LIG');
+                return { p, l, start: new THREE.Vector3(0, 25, 0) };
+            }
+        ];
+
+        // --- RENDER SYSTEM ---
+        const sphereGeo = new THREE.SphereGeometry(ATOM_SCALE, 12, 12);
+        const materials = {};
+        Object.keys(COLORS).forEach(k => materials[k] = new THREE.MeshPhongMaterial({ color: COLORS[k], shininess: 50 }));
+
+        function buildScene(pData, lData) {
+            proteinGroup.clear(); ligandGroup.clear();
+            pData.forEach(a => {
+                const m = new THREE.Mesh(sphereGeo, materials[a.element] || materials['C']);
+                m.position.set(a.x, a.y, a.z); m.receiveShadow = true;
+                proteinGroup.add(m);
+            });
+            lData.forEach(a => {
+                const mat = STATE.isCustom ? (materials[a.element] || materials['LIG']) : materials['LIG'];
+                const m = new THREE.Mesh(sphereGeo, mat);
+                m.position.set(a.x, a.y, a.z); m.castShadow = true;
+                ligandGroup.add(m);
+            });
+            if(STATE.mode === 'backbone') proteinGroup.children.forEach(c => { c.material.transparent=true; c.material.opacity=0.3; });
+        }
+
+        function loadLevel(idx) {
+            STATE.isCustom = false;
+            const sel = document.getElementById('level-select');
+            STATE.levelName = sel.options[sel.selectedIndex].text.split(':')[1].trim();
+            const data = GENERATORS[idx]();
+            proteinAtoms = data.p; ligandAtoms = data.l; startPos = data.start;
+            resetGame();
+        }
+
+        function resetGame() {
+            buildScene(proteinAtoms, ligandAtoms);
+            ligandGroup.position.copy(startPos);
+            ligandGroup.rotation.set(rnd(0,6), rnd(0,6), rnd(0,6));
+            tControl.attach(ligandGroup);
+            STATE.score = 0; STATE.best = -99999; STATE.history = []; STATE.docking = false;
+            document.getElementById('loader').style.opacity = 0;
+        }
+
+        // --- PHYSICS ---
+        function calculateEnergy() {
+            let energy = 0;
+            const lPos = ligandGroup.position, lRot = ligandGroup.quaternion, maxDist = 20;
+            for(let i=0; i<proteinAtoms.length; i++) {
+                const p = proteinAtoms[i];
+                if(Math.abs(p.x - lPos.x) > maxDist) continue;
+                const pVec = new THREE.Vector3(p.x, p.y, p.z);
+                if (pVec.distanceToSquared(lPos) < 400) {
+                    for(let j=0; j<ligandAtoms.length; j++) {
+                        const l = ligandAtoms[j];
+                        const lVec = new THREE.Vector3(l.x, l.y, l.z).applyQuaternion(lRot).add(lPos);
+                        const d = pVec.distanceTo(lVec);
+                        if (d < 5.0) {
+                            if (d < 2.5) energy -= (2.5 - d) * 40; 
+                            else if (d < 4.5) energy += (1.0 - Math.abs(d - 3.5)) * 5; 
+                        }
+                    }
+                }
+            }
+            return energy;
+        }
+
+        // --- ANIMATION ---
+        let temp = 10;
+        function animate() {
+            requestAnimationFrame(animate);
+            if(STATE.shaking) { ligandGroup.rotateY(0.1); ligandGroup.position.x += Math.sin(Date.now()*0.02)*0.1; }
+            if(STATE.docking) {
+                for(let k=0; k<2; k++) {
+                    const oldPos = ligandGroup.position.clone(), oldRot = ligandGroup.quaternion.clone(), oldScore = STATE.score;
+                    const m = Math.max(0.05, temp * 0.05);
+                    ligandGroup.position.add(new THREE.Vector3(rnd(-m,m), rnd(-m,m), rnd(-m,m)));
+                    ligandGroup.rotateX(rnd(-m,m)); ligandGroup.rotateY(rnd(-m,m));
+                    const newScore = calculateEnergy();
+                    if((newScore - oldScore) > 0 || Math.random() < Math.exp((newScore - oldScore)/temp)) STATE.score = newScore;
+                    else { ligandGroup.position.copy(oldPos); ligandGroup.quaternion.copy(oldRot); }
+                }
+                temp *= 0.97;
+                document.getElementById('dock-status').innerText = `TEMP: ${temp.toFixed(2)}`;
+                if(temp < 0.1) { STATE.docking = false; document.getElementById('btn-autodock').classList.remove('running'); tControl.attach(ligandGroup); }
+            } else { STATE.score = calculateEnergy(); }
+
+            if(STATE.score > STATE.best) STATE.best = STATE.score;
+            STATE.history.push(STATE.score); if(STATE.history.length > 80) STATE.history.shift();
+
+            // UI
+            document.getElementById('score-current').innerText = STATE.score.toFixed(0);
+            document.getElementById('score-best').innerText = STATE.best.toFixed(0);
+            const rEl = document.getElementById('score-rating');
+            if(STATE.score < -50) { rEl.innerText="CLASH"; rEl.className="score-val rate-bad"; }
+            else if(STATE.score > 200) { rEl.innerText="STABLE"; rEl.className="score-val rate-good"; }
+            else { rEl.innerText="--"; rEl.className="score-val"; }
+
+            // Graph
+            const cvs = document.getElementById('perf-graph'), ctx = cvs.getContext('2d');
+            cvs.width = cvs.offsetWidth; cvs.height = cvs.offsetHeight;
+            ctx.clearRect(0,0,cvs.width,cvs.height); ctx.strokeStyle = '#00aaff'; ctx.beginPath();
+            STATE.history.forEach((v, i) => {
+                const x = (i/80)*cvs.width, y = cvs.height/2 - (v/400)*(cvs.height/2);
+                if(i===0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+            });
+            ctx.stroke();
+            
+            renderer.render(scene, camera);
+        }
+
+        // --- HANDLERS ---
+        document.getElementById('level-select').addEventListener('change', (e) => { if(e.target.value !== "") loadLevel(parseInt(e.target.value)); });
+        document.getElementById('btn-reset').addEventListener('click', () => { ligandGroup.position.copy(startPos); ligandGroup.rotation.set(0,0,0); });
+        
+        document.getElementById('btn-autodock').addEventListener('click', () => {
+            STATE.docking = !STATE.docking;
+            if(STATE.docking) { temp=15; tControl.detach(); document.getElementById('btn-autodock').classList.add('running'); }
+            else { tControl.attach(ligandGroup); document.getElementById('btn-autodock').classList.remove('running'); }
+        });
+
+        // FILE LOAD
+        const handleFile = (e, isLigand) => {
+            const file = e.target.files[0]; if(!file) return;
+            const reader = new FileReader();
+            reader.onload = (ev) => {
+                const atoms = parsePDB(ev.target.result); centerAtoms(atoms);
+                STATE.isCustom = true; STATE.levelName = "Custom Lab";
+                if(isLigand) ligandAtoms = atoms; else proteinAtoms = atoms;
+                startPos = new THREE.Vector3(25, 0, 0);
+                resetGame(); document.getElementById('level-select').value = "";
+            };
+            reader.readAsText(file);
+        };
+        document.getElementById('file-protein').addEventListener('change', e => handleFile(e, false));
+        document.getElementById('file-ligand').addEventListener('change', e => handleFile(e, true));
+
+        // CONTROLS
+        const btnShake = document.getElementById('btn-shake');
+        btnShake.onmousedown = () => { STATE.shaking = true; tControl.detach(); };
+        btnShake.onmouseup = () => { STATE.shaking = false; tControl.attach(ligandGroup); };
+        window.addEventListener('keydown', (e) => {
+            if(e.key === 'w') tControl.setMode('translate');
+            if(e.key === 'e') tControl.setMode('rotate');
+        });
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth/window.innerHeight; camera.updateProjectionMatrix(); renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        // LEADERBOARD UI
+        const modal = document.getElementById('lb-modal');
+        document.getElementById('btn-show-lb').onclick = () => { renderLeaderboard(); modal.style.display = 'flex'; };
+        document.getElementById('close-lb').onclick = () => { modal.style.display = 'none'; };
+        document.getElementById('btn-submit-score').onclick = saveScore;
+        document.getElementById('btn-clear-lb').onclick = clearLeaderboard;
+        window.onclick = (e) => { if(e.target == modal) modal.style.display = 'none'; }
+
+        // START
+        loadLevel(0);
+        animate();
+    </script>
+</body>
+</html>
